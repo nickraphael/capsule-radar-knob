@@ -50,6 +50,7 @@ The original targets 466 x 466 AMOLED boards with a PMIC, audio codec and IMU. T
 - **Four pages**: Radar, aircraft List, Settings and Weather. The device always opens on the radar.
 - **Airports as first-class objects.** Bright magenta crosses on the scope, selectable by tap or knob, with an info card (IATA and ICAO codes, name, **local time using the airport's own time zone rules**, distance, bearing, elevation, country), and rows in the list with a building icon.
 - **A list that is a wheel**, with plane, jet, helicopter and building icons; the centre row is the selected item.
+- **Land and sea in different colours.** The scope's map is tinted: a cool near-black sea and a slightly lifted land, in colours that suit each theme and stay well below the aircraft, airports and sweep. Worked out on the device from the coastline data once per centre or range change, then simply copied on each redraw. Lakes show as land (the data has no lakes).
 - **The sweep makes things glow.** Aircraft and airports light up bright green as the radar line passes, rising over 300 ms and fading over 3 s.
 - **Smooth page changes.** A swipe slides a pre-rendered picture of the next page at about 40 frames a second, instead of redrawing the whole screen on every frame of a finger drag (which managed about 12).
 - **A Settings page** with a range dropdown, a "Military only" checkbox, WiFi signal strength with a WiFi reset, and the config page address.
@@ -292,6 +293,7 @@ Behaviour is set by macros in [`src/boards/board_knob_18.h`](src/boards/board_kn
 | `SWEEP_GLOW`, `GLOW_RISE_MS`, `GLOW_FADE_MS`, `GLOW_LEVELS` | `1`, `300`, `3000`, `16` | The glow as the sweep passes |
 | `LABELS_SELECTED_ONLY` | `1` | Other aircraft hide their text while one is selected (threshold on the config page) |
 | `SETTINGS_PAGE`, `RANGE_ON_STATS`, `WIFI_BARS_ON_STATS` | `1` | The Settings page, with the range dropdown and the WiFi bars on it |
+| `LAND_TINT` | `1` | Land and sea in different colours on the radar. The colours, one pair per theme, are `LAND_SEA_*` in [`src/radar_view.cpp`](src/radar_view.cpp) |
 | `WIFI_RESET_ON_SETTINGS` | `1` | The Reset button beside the WiFi bars and its confirm panel (`WIFI_RESET_*` set their sizes and positions) |
 | `WX_VIEW_D` | `320` | Diameter (px) of the weather pictures; at most 360 |
 | `CLOUD_RADIUS_KM` | `75` | Radius the satellite picture covers |

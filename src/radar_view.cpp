@@ -28,6 +28,9 @@
 #if defined(ESP_PLATFORM)
 #include <esp_heap_caps.h>
 #endif
+#if defined(ARDUINO)
+#include <Arduino.h>                      // Serial (the land map's build time in the boot log)
+#endif
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
@@ -46,6 +49,14 @@
 // coastline outline — steel blue, deliberately off the red/amber/lime/green/cyan
 // altitude-trail palette so land never reads as an aircraft track.
 #define COAST_COLOR lv_color_hex(0x4E86C6)
+// Land and sea under the scope (boards that define LAND_TINT), one pair per theme. Each is a colour laid over the
+// theme's own background (black, or Orb's green gradient) at the given strength (255 = the colour itself). They are
+// kept dark and low in contrast on purpose: the map is the backdrop, and the aircraft, airports and sweep must stay
+// the brightest things on the screen. Sea is a cool near-black, land a slightly lifted, warmer tone of the theme.
+#define LAND_SEA_PHOSPHOR   { 0x04111C, 255, 0x18231B, 255 }   // navy-black sea, dark grey-green land
+#define LAND_SEA_ORB        { 0x0A3560, 110, 0x000000,   0 }   // blue-tinted sea; land keeps Orb's green gradient
+#define LAND_SEA_AMBER      { 0x050B12, 255, 0x21190E, 255 }   // cool near-black sea, dark umber land
+#define LAND_SEA_MILITARY   { 0x07131A, 255, 0x1A2113, 255 }   // slate sea, dark olive land
 // airport markers — a neutral muted grey-blue so they sit quietly under the traffic.
 #if defined(AIRPORT_SELECT)
 #define AIRPORT_COLOR lv_color_hex(AIRPORT_MARK_HEX)   // bright magenta crosses (airports.h)
@@ -321,6 +332,91 @@ static void flow_redraw_all(void) {
     lv_obj_invalidate(s_flowCanvas);
     for (const FlowSeg &s : s_flow) flow_draw_seg(s);
 }
+
+// =============================== land and sea ================================
+// A full-screen picture of the map's land and sea in the theme's colours. It is built when the centre or range
+// changes (coastline_land_bits) and recoloured when the theme changes; every redraw just copies it, which costs
+// about the same as the plain background it replaces. It is the bottom layer, under the trails and the coastline.
+#if defined(LAND_TINT)
+struct LandSea { uint32_t sea; uint8_t seaOpa; uint32_t land; uint8_t landOpa; };
+static const LandSea LAND_SEA[THEME_COUNT] = {     // in RadarTheme order
+    LAND_SEA_PHOSPHOR, LAND_SEA_ORB, LAND_SEA_AMBER, LAND_SEA_MILITARY,
+};
+static uint8_t      *s_landBits  = nullptr;        // 1 bit per pixel, 1 = land (PSRAM)
+static lv_color_t   *s_landPx    = nullptr;        // the picture (PSRAM)
+static lv_img_dsc_t  s_landImg   = {};
+static bool          s_landReady = false;          // s_landBits holds a map (a centre and range have been seen)
+static lv_obj_t     *s_landLayer = nullptr;
+
+static bool land_alloc(void) {
+    if (s_landBits && s_landPx) return true;
+    const size_t nb = ((size_t)SCREEN_W * SCREEN_H + 7) / 8, np = (size_t)SCREEN_W * SCREEN_H * sizeof(lv_color_t);
+#if defined(ESP_PLATFORM)
+    if (!s_landBits) s_landBits = (uint8_t *)heap_caps_malloc(nb, MALLOC_CAP_SPIRAM);
+    if (!s_landPx)   s_landPx   = (lv_color_t *)heap_caps_malloc(np, MALLOC_CAP_SPIRAM);
+#else
+    if (!s_landBits) s_landBits = (uint8_t *)malloc(nb);
+    if (!s_landPx)   s_landPx   = (lv_color_t *)malloc(np);
+#endif
+    return s_landBits && s_landPx;
+}
+
+// Turn the land bits into the picture, in the current theme's colours.
+static void land_paint(void) {
+    if (!s_landReady || !s_landBits || !s_landPx) return;
+    const LandSea &ls = LAND_SEA[s_theme];
+    const lv_color_t seaC = lv_color_hex(ls.sea), landC = lv_color_hex(ls.land);
+    const bool grad = orb();
+    const float rr = (SCREEN_W * 0.5f) * (SCREEN_W * 0.5f);
+    for (int y = 0; y < SCREEN_H; ++y) {
+        // The theme's background on this row: black, or Orb's vertical gradient (as LVGL draws the radar tile's).
+        const lv_color_t base = grad ? lv_color_mix(ORB_BG_BOT, ORB_BG_TOP, (uint8_t)(y * 255 / (SCREEN_H - 1)))
+                                     : lv_color_black();
+        const lv_color_t sea  = lv_color_mix(seaC,  base, ls.seaOpa);
+        const lv_color_t land = lv_color_mix(landC, base, ls.landOpa);
+        const float dy = y + 0.5f - SCREEN_CY;
+        lv_color_t *row = s_landPx + (size_t)y * SCREEN_W;
+        const size_t b0 = (size_t)y * SCREEN_W;
+        for (int x = 0; x < SCREEN_W; ++x) {
+            const float dx = x + 0.5f - SCREEN_CX;
+            if (dx * dx + dy * dy > rr) { row[x] = base; continue; }   // beyond the glass: the plain background
+            const size_t b = b0 + x;
+            row[x] = (s_landBits[b >> 3] >> (b & 7)) & 1 ? land : sea;
+        }
+    }
+    s_landImg.header.always_zero = 0;
+    s_landImg.header.w  = SCREEN_W;
+    s_landImg.header.h  = SCREEN_H;
+    s_landImg.header.cf = LV_IMG_CF_TRUE_COLOR;
+    s_landImg.data_size = (uint32_t)SCREEN_W * SCREEN_H * sizeof(lv_color_t);
+    s_landImg.data      = (const uint8_t *)s_landPx;
+    lv_img_cache_invalidate_src(&s_landImg);              // the pixels changed under the same pointer
+    if (s_landLayer) lv_obj_invalidate(s_landLayer);
+}
+
+// Work out land and sea for a new centre or range, then paint it.
+static void land_build(double homeLat, double homeLon, double rangeKm, float R) {
+    if (!land_alloc()) return;
+    const uint32_t t0 = lv_tick_get();
+    coastline_land_bits(s_landBits, SCREEN_W, SCREEN_H, homeLat, homeLon, rangeKm, s_cx, s_cy, R);
+    s_landReady = true;
+    land_paint();
+#if defined(ARDUINO)
+    Serial.printf("[land] map built in %u ms\n", (unsigned)(lv_tick_get() - t0));
+#endif
+}
+
+static void land_draw_cb(lv_event_t *e) {
+    if (!s_landReady || !s_landPx) return;                // no map yet: the tile's own background shows
+    lv_draw_ctx_t *d = lv_event_get_draw_ctx(e);
+    lv_draw_img_dsc_t dsc;
+    lv_draw_img_dsc_init(&dsc);
+    dsc.opa = dim(LV_OPA_COVER);                          // fades behind the idle clock with the rest of the map
+    lv_area_t a;
+    lv_obj_get_coords(lv_event_get_target(e), &a);
+    lv_draw_img(d, &dsc, &a, &s_landImg);
+}
+#endif
 
 // =============================== grid ========================================
 static void grid_draw_cb(lv_event_t *e) {
@@ -1077,6 +1173,9 @@ void setTheme(int t) {
     if (s_pulse)     lv_obj_set_style_border_color(s_pulse, s_cInk, 0);
     if (s_rangeLbl)  lv_obj_set_style_text_color(s_rangeLbl, s_cRing, 0);
 
+#if defined(LAND_TINT)
+    land_paint();                                // land and sea in this theme's colours
+#endif
     flow_redraw_all();
     sweep_sync();
     if (s_parent) lv_obj_invalidate(s_parent);
@@ -1176,6 +1275,10 @@ void init(void *lv_parent) {
 
     lv_obj_clear_flag(parent, LV_OBJ_FLAG_SCROLLABLE);
 
+#if defined(LAND_TINT)
+    s_landLayer = make_layer(parent, land_draw_cb);   // first child: the map sits under everything else
+#endif
+
     if (!s_flowBuf) {
         const size_t sz = LV_CANVAS_BUF_SIZE_TRUE_COLOR_ALPHA(SCREEN_W, SCREEN_H);
 #if defined(ESP_PLATFORM)
@@ -1257,6 +1360,9 @@ void update(const std::vector<Aircraft> &aircraft, const RadarSettings &s) {
         const bool firstFix = (s_coRange < 0.0f);
         s_coLat = s.homeLat; s_coLon = s.homeLon; s_coRange = s.rangeKm;
         coastline_project(s.homeLat, s.homeLon, s.rangeKm, s_cx, s_cy, R);
+#if defined(LAND_TINT)
+        land_build(s.homeLat, s.homeLon, s.rangeKm, R);
+#endif
         airports_project(s.homeLat, s.homeLon, s.rangeKm, s_cx, s_cy, R);
 #if defined(AIRPORT_SELECT)
         {   // a zoom or a new centre can leave the selected airport outside the scope: then it is no longer selected

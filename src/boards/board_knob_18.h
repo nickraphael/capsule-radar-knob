@@ -209,6 +209,10 @@
 #define WIFI_RESET_CHOICE_W 110
 #define WIFI_RESET_CHOICE_H 56
 #define WIFI_RESET_CHOICE_GAP 20
+// Land and sea on the radar in slightly different colours, one pair per theme (LAND_SEA_* in radar_view.cpp). The
+// map is worked out once per centre or range change (the boot log prints how long it took) and then just copied
+// on each redraw. Delete the LAND_TINT line to go back to the plain background.
+#define LAND_TINT            1
 // The network text under the wifi bars shows just the IP address, without the centre point's coordinates.
 #define STATS_NET_NO_GEO    1
 // Weather: its layout is positioned from the panel's TOP edge, for a 462 px panel. Centred on this
