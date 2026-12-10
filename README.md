@@ -1,6 +1,6 @@
 # Capsule Radar Knob
 
-A live **ADS-B aircraft radar** for the **Waveshare ESP32-S3-Knob-Touch-LCD-1.8**: a 1.8-inch round touchscreen with a rotary knob. It pulls nearby aircraft from free online feeds over WiFi and plots them on a radar scope centred on your location. Turn the knob to step through aircraft and airports, swipe between pages, and read the details on a card.
+A live **ADS-B aircraft radar** for the **Waveshare ESP32-S3-Knob-Touch-LCD-1.8**: a 1.8-inch round touchscreen with a rotary knob. It pulls nearby aircraft from free online feeds over WiFi and plots them on a radar scope centred on your location. Turn the knob to step through the aircraft, tap to pick an aircraft or airport, swipe between pages, and read the details on a card.
 
 > **This repository is a homage to, and a derivative of, [Capsule Radar](https://github.com/socquique/capsule-radar) by Quique Tortosa ([@socquique](https://github.com/socquique)).** The idea, the radar scope, the feed client, the web configuration, the WiFi setup portal, the sweep compositor and the idle clock are his work; this fork only adapts them to a different device and adds to them. If you own one of the round AMOLED boards that his project targets, use **his** project, not this one. See [Credits](#credits-and-licence).
 
@@ -46,9 +46,9 @@ This is an independent fork and is not affiliated with Waveshare.
 
 The original targets 466 x 466 AMOLED boards with a PMIC, audio codec and IMU. This fork targets a 360 x 360 round LCD with a knob, and is built around that.
 
-- **The knob is the main control.** It steps through the radar's aircraft and airports clockwise by where they sit on the screen (with a "none" stop), scrolls the aircraft list one row per click, and flips the weather page between modes. Every step gives a haptic tick from the DRV2605L.
+- **The knob is the main control.** It steps through the radar's aircraft clockwise by where they sit on the screen (with a "none" stop; airports are picked by touch), scrolls the aircraft list one row per click, and flips the weather page between modes. Every step gives a haptic tick from the DRV2605L.
 - **Four pages**: Radar, aircraft List, Settings and Weather. The device always opens on the radar.
-- **Airports as first-class objects.** Bright magenta crosses on the scope, selectable by tap or knob, with an info card (IATA and ICAO codes, name, **local time using the airport's own time zone rules**, distance, bearing, elevation, country), and rows in the list with a building icon.
+- **Airports as first-class objects.** Bright magenta crosses on the scope, selectable by tap, with an info card (IATA and ICAO codes, name, **local time using the airport's own time zone rules**, distance, bearing, elevation, country), and rows in the list with a building icon.
 - **A list that is a wheel**, with plane, jet, helicopter and building icons; the centre row is the selected item.
 - **Land and sea in different colours.** The scope's map is tinted: a cool near-black sea and a slightly lifted land, in colours that suit each theme and stay well below the aircraft, airports and sweep. Worked out on the device from the coastline data once per centre or range change, then simply copied on each redraw. Lakes show as land (the data has no lakes).
 - **The sweep makes things glow.** Aircraft and airports light up bright green as the radar line passes, rising over 300 ms and fading over 3 s.
@@ -85,7 +85,7 @@ All pins live in [`src/boards/board_knob_18.h`](src/boards/board_knob_18.h).
 
 | Page | Touch | Knob |
 |---|---|---|
-| **Radar** | Tap an aircraft or airport to select it and show its card. Tap empty background: hides the card but keeps the selection; tap it again with no card showing to clear the selection | Steps the selection clockwise by position, through a "none" stop. The card returns after the knob has been still for 1.5 s |
+| **Radar** | Tap an aircraft or airport to select it and show its card. Tap empty background: hides the card but keeps the selection; tap it again with no card showing to clear the selection | Steps through the aircraft clockwise by position, through a "none" stop. It skips airports; with an airport selected by touch, it moves on to the next aircraft round the dial. The card returns after the knob has been still for 1.5 s |
 | **List** | The centre row is the selected item. Aircraft first (nearest first), then airports in range | One row per click |
 | **Settings** | **Range** dropdown (10, 20, 30, 50, 100, 150 km), **Theme** dropdown (Phosphor, Orb, Amber CRT, Military), **Military only** checkbox, WiFi signal bars with a **Reset** button, and the config page address. The firmware version is not shown here: it is in the serial boot log and the config page footer | Not used |
 | **Weather** | Tap to change mode | Changes mode: WX RADAR, SAT CLOUDS, 3-DAY FORECAST |
@@ -290,6 +290,7 @@ Behaviour is set by macros in [`src/boards/board_knob_18.h`](src/boards/board_kn
 | `SWIPE_SLIDE`, `SWIPE_SLIDE_MS` | `1`, `280` | The pre-rendered page slide, and its duration. Delete `SWIPE_SLIDE` to go back to a plain finger drag |
 | `TOUCH_SCROLL_LIMIT` | `16` | How far (px) a finger may drift and still count as a tap (LVGL's default is 10) |
 | `AIRPORT_SELECT` | `1` | Airport crosses, selection, info card and list rows |
+| `KNOB_AIRCRAFT_ONLY` | `1` | The knob steps through aircraft only; airports are selected by touch. Delete it to make airports knob stops again |
 | `SWEEP_GLOW`, `GLOW_RISE_MS`, `GLOW_FADE_MS`, `GLOW_LEVELS` | `1`, `300`, `3000`, `16` | The glow as the sweep passes |
 | `LABELS_SELECTED_ONLY` | `1` | Other aircraft hide their text while one is selected (threshold on the config page) |
 | `SETTINGS_PAGE`, `RANGE_ON_STATS`, `WIFI_BARS_ON_STATS` | `1` | The Settings page, with the range dropdown and the WiFi bars on it |

@@ -1608,6 +1608,10 @@ bool selected(AcInfo &out) {
 // one "none" stop at 12 o'clock. Turning clockwise from "none" lands on the first aircraft
 // clockwise from 12; counter-clockwise lands on the last. The selection is tracked by hex, as
 // everywhere else, so polls that reorder the feed do not disturb it.
+//
+// KNOB_AIRCRAFT_ONLY (board header): the stops are the aircraft only. Airports can still be selected by touch; if
+// one is selected when the knob turns, the knob carries on from that airport's place on the dial (to the next
+// aircraft clockwise from it, or the previous one), so it never selects an airport itself.
 bool cycleSelection(int steps) {
     if (steps == 0) return false;
 
@@ -1617,16 +1621,30 @@ bool cycleSelection(int steps) {
         ring.push_back({ i, -1, lroundf(ac.scrDeg * 10.0f), ac.distKm });   // 0.1 degree buckets: near-ties go by distance
     });
 #if defined(AIRPORT_SELECT)
+    auto airport_slot = [&](const APInfo &a) {
+        float deg = atan2f((float)(a.pos.x - s_cx), (float)(s_cy - a.pos.y)) * 57.29578f;   // clockwise from 12 o'clock
+        if (deg < 0.0f) deg += 360.0f;
+        return Slot{ 0, a.idx, lroundf(deg * 10.0f), a.distKm };
+    };
+#if defined(KNOB_AIRCRAFT_ONLY)
+    int selAp = -1;                                // the airport selected by touch, if any: a starting place, not a stop
+    {
+        int apIdx;
+        APInfo a;
+        if (s_airportsEnabled && sel_airport(&apIdx) && airports_info_by_index(apIdx, &a)) {
+            ring.push_back(airport_slot(a));
+            selAp = apIdx;
+        }
+    }
+#else
     if (s_airportsEnabled) {                       // the airports inside the scope are stops too, placed by their on-screen angle
         const int na = airports_visible_count();
         for (int k = 0; k < na; ++k) {
             APInfo a;
-            if (!airports_visible_info(k, &a)) continue;
-            float deg = atan2f((float)(a.pos.x - s_cx), (float)(s_cy - a.pos.y)) * 57.29578f;   // clockwise from 12 o'clock
-            if (deg < 0.0f) deg += 360.0f;
-            ring.push_back({ 0, a.idx, lroundf(deg * 10.0f), a.distKm });
+            if (airports_visible_info(k, &a)) ring.push_back(airport_slot(a));
         }
     }
+#endif
 #endif
     std::sort(ring.begin(), ring.end(), [](const Slot &a, const Slot &b) {
         return a.angKey != b.angKey ? a.angKey < b.angKey : a.dist < b.dist;
@@ -1643,8 +1661,18 @@ bool cycleSelection(int steps) {
         for (int k = 0; k < n; ++k)
             if (slot_is_selected(ring[k])) { cur = k; break; }
     }
+#if defined(AIRPORT_SELECT) && defined(KNOB_AIRCRAFT_ONLY)
+    // One stop at a time, stepping over the touch-selected airport: it is where the knob starts, not a stop.
+    int next = cur;
+    for (int s = 0; s < abs(steps); ++s) {
+        do {
+            next = (next + (steps > 0 ? 1 : -1) + stops) % stops;
+        } while (next < n && ring[next].ap >= 0 && ring[next].ap == selAp);
+    }
+#else
     int next = (cur + steps) % stops;
     if (next < 0) next += stops;
+#endif
 
     const std::string before = s_selHex;
     if (next == n) {
