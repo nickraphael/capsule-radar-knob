@@ -50,6 +50,8 @@ The original targets 466 x 466 AMOLED boards with a PMIC, audio codec and IMU. T
 - **Four pages**: Radar, aircraft List, Settings and Weather. The device always opens on the radar.
 - **Airports as first-class objects.** Bright magenta crosses on the scope, selectable by tap, with an info card (IATA and ICAO codes, name, **local time using the airport's own time zone rules**, distance, bearing, elevation, country), and rows in the list with a building icon.
 - **A list that is a wheel**, with plane, jet, helicopter and building icons; the centre row is the selected item.
+- **WiFi set-up on the screen.** With no saved WiFi the device shows the set-up steps instead of an empty radar, and the Settings page can forget the saved network (Reset, with a confirm step) for when the config page is out of reach.
+- **Full-screen photos.** Double-tap an aircraft's photo to see it full screen, sized to stay inside the round glass.
 - **Land and sea in different colours.** The scope's map is tinted: a cool near-black sea and a slightly lifted land, in colours that suit each theme and stay well below the aircraft, airports and sweep. Worked out on the device from the coastline data once per centre or range change, then simply copied on each redraw. Lakes show as land (the data has no lakes).
 - **The sweep makes things glow.** Aircraft and airports light up bright green as the radar line passes, rising over 300 ms and fading over 3 s.
 - **Smooth page changes.** A swipe slides a pre-rendered picture of the next page at about 40 frames a second, instead of redrawing the whole screen on every frame of a finger drag (which managed about 12).
@@ -79,14 +81,16 @@ All pins live in [`src/boards/board_knob_18.h`](src/boards/board_knob_18.h).
 
 ## Using the device
 
+For a short, non-technical guide to hand to someone using the device, see [`getting-started.txt`](getting-started.txt).
+
 **First boot.** With no saved WiFi the device shows a **WIFI SETUP** screen instead of the radar, with these steps. Join the open WiFi network **`CapsuleRadar-Setup`** from your phone (the setup page usually opens by itself; if not, browse to `http://192.168.4.1`), pick your 2.4 GHz network (the S3 has no 5 GHz radio) and enter the password. Then browse to **`http://capsuleradar.local/`** (or the IP shown on the Settings page) to set your centre point, units, theme and the rest.
 
 **Pages.** Swipe left and right: Radar, List, Settings, Weather.
 
 | Page | Touch | Knob |
 |---|---|---|
-| **Radar** | Tap an aircraft or airport to select it and show its card. Double-tap the aircraft's photo to see it full screen; a tap or a knob click closes it. Tap empty background: hides the card but keeps the selection; tap it again with no card showing to clear the selection | Steps through the aircraft clockwise by position, through a "none" stop. It skips airports; with an airport selected by touch, it moves on to the next aircraft round the dial. The card returns after the knob has been still for 1.5 s |
-| **List** | The centre row is the selected item. Aircraft first (nearest first), then airports in range | One row per click |
+| **Radar** | Tap an aircraft or airport to select it and show its card. Double-tap the aircraft's photo to see it full screen; a tap or a knob click closes it. Tap empty background: hides the card but keeps the selection; tap it again with no card showing to clear the selection. | Steps through the aircraft clockwise by position, through a "none" stop. It skips airports; with an airport selected by touch, it moves on to the next aircraft round the dial. The card returns after the knob has been still for 1.5 s |
+| **List** | The centre row is the selected item. Aircraft first (nearest first), then airports in range. Tap a row to select it and jump back to the radar | One row per click |
 | **Settings** | **Range** dropdown (10, 20, 30, 50, 100, 150 km), **Theme** dropdown (Phosphor, Orb, Amber CRT, Military), **Military only** checkbox, WiFi signal bars with a **Reset** button, and the config page address. The firmware version is not shown here: it is in the serial boot log and the config page footer | Not used |
 | **Weather** | Tap to change mode | Changes mode: WX RADAR, SAT CLOUDS, 3-DAY FORECAST |
 
@@ -291,6 +295,7 @@ Behaviour is set by macros in [`src/boards/board_knob_18.h`](src/boards/board_kn
 | `SWIPE_SLIDE`, `SWIPE_SLIDE_MS` | `1`, `280` | The pre-rendered page slide, and its duration. Delete `SWIPE_SLIDE` to go back to a plain finger drag |
 | `TOUCH_SCROLL_LIMIT` | `16` | How far (px) a finger may drift and still count as a tap (LVGL's default is 10) |
 | `AIRPORT_SELECT` | `1` | Airport crosses, selection, info card and list rows |
+| `NO_HOLD_THEME` | `1` | Holding a finger on the radar does not cycle the theme (the original's long-press); the theme is set on the Settings or config page |
 | `KNOB_AIRCRAFT_ONLY` | `1` | The knob steps through aircraft only; airports are selected by touch. Delete it to make airports knob stops again |
 | `SWEEP_GLOW`, `GLOW_RISE_MS`, `GLOW_FADE_MS`, `GLOW_LEVELS` | `1`, `300`, `3000`, `16` | The glow as the sweep passes |
 | `LABELS_SELECTED_ONLY` | `1` | Other aircraft hide their text while one is selected (threshold on the config page) |

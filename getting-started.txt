@@ -1,0 +1,84 @@
+CAPSULE RADAR KNOB - GETTING STARTED
+====================================
+
+A live radar of the aircraft flying near you, on a round screen with a knob.
+It needs WiFi (2.4 GHz) to get the aircraft data.
+
+
+1. FIRST TIME: CONNECT TO WIFI
+------------------------------
+Power the device over USB-C. With no WiFi saved, the screen shows
+"WIFI SETUP" and these steps:
+
+  1. On your phone, open WiFi settings and join the network
+     CapsuleRadar-Setup  (no password).
+  2. A setup page usually opens by itself. If it does not, open a
+     browser and go to  http://192.168.4.1
+  3. Pick your home WiFi network and type its password. Use a 2.4 GHz
+     network: the device cannot see 5 GHz ones.
+
+The device saves it, restarts, and opens on the radar.
+
+
+2. SET YOUR LOCATION
+--------------------
+The radar is centred on a fixed point. To set it to where you are:
+
+  - With your phone or computer on the same WiFi, open
+      http://capsuleradar.local/
+    (or the address shown on the device's Settings page).
+  - Drag the map pin to your location and press Save.
+
+The same page has the other options: units, theme, time zone, how soon
+the clock appears, and so on.
+
+
+3. GETTING AROUND
+-----------------
+There are four screens. SWIPE left or right to move between them:
+
+    Radar  <->  List  <->  Settings  <->  Weather
+
+TURN THE KNOB to move around on the screen you are on. Each click gives
+a small buzz.
+
+
+4. THE SCREENS
+--------------
+RADAR (the main screen)
+  - Aircraft are plotted around you. Magenta crosses are airports.
+  - Turn the knob to step from aircraft to aircraft, clockwise around
+    the screen. One stop selects nothing.
+  - Tap an aircraft or an airport to select it. A card shows its
+    details: flight, altitude, speed, distance and route.
+  - If a photo of the aircraft appears above the card, double-tap the
+    photo to see it full screen. Tap again to close it.
+  - Tap an empty part of the radar to hide the card.
+
+LIST
+  - Every aircraft in range, nearest first, then the airports.
+  - Turn the knob to scroll. Tap a row to select it and go back to the
+    radar.
+
+SETTINGS
+  - Range: how far out the radar reaches (10 to 150 km).
+  - Theme: the colour scheme.
+  - Military only: show military aircraft only.
+  - WiFi strength, and the address of the settings web page.
+  - Reset: forget the WiFi network (see section 5).
+
+WEATHER
+  - Turn the knob (or tap) to switch between the 3-day forecast, rain
+    radar and satellite clouds.
+
+
+5. GOOD TO KNOW
+---------------
+  - After a minute without being touched, the radar turns into a clock.
+    Touch the screen or turn the knob to bring the radar back.
+  - To move the device to another WiFi network: on the Settings
+    screen, tap Reset next to the WiFi bars, then Reset again to
+    confirm. The device restarts on the WIFI SETUP screen (section 1).
+    Your location and other settings are kept.
+  - If the screen stays empty for a while after start-up, the device is
+    still connecting or the aircraft feed is busy. Give it a minute.

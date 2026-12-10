@@ -160,6 +160,9 @@
 // Tapping the radar's background hides the aircraft card but KEEPS the selection (other boards clear it).
 // Tapping the selected aircraft again brings the card back; the knob's "none" stop is how you deselect.
 #define KEEP_SELECTION_ON_BG_TAP 1
+// Holding a finger still on the radar does NOT cycle the theme here (the other boards' long-press). The theme is
+// chosen on the Settings page or the config page, and a slow tap on an aircraft just selects it.
+#define NO_HOLD_THEME       1
 // The selected aircraft is marked by a small circle that pulses, so it still shows with the card hidden:
 // SEL_FLASH_MS per cycle, between SEL_FLASH_MIN_OPA (out of 255) and full strength.
 #define SEL_FLASH_MS        1000

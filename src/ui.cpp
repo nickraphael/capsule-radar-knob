@@ -583,6 +583,9 @@ static void radar_pressing_cb(lv_event_t *e) {   // any real finger travel cance
 
 static void radar_longpress_cb(lv_event_t *e) {   // hold passed: arm, act on release
     (void)e;
+#if defined(NO_HOLD_THEME)
+    return;                 // no theme cycle on this board: a slow tap is just a tap (it selects as usual)
+#endif
     if (s_lpMoved) return;
     s_lpArmed = true;
     s_longPressed = true;   // the release after a hold is not a tap
