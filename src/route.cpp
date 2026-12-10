@@ -10,6 +10,7 @@ static char s_want[12]     = "";   // callsign the UI asked about
 static char s_doneCall[12] = "";   // callsign the stored result belongs to
 static char s_from[40]     = "";
 static char s_to[40]       = "";
+static unsigned s_seq      = 0;    // bumped on every store, so the UI can redraw at once
 
 void route_request(const char *callsign) {
     std::lock_guard<std::mutex> g(s_m);
@@ -64,6 +65,12 @@ void route_store(const char *callsign, const char *from, const char *to) {
     snprintf(s_doneCall, sizeof(s_doneCall), "%s", callsign ? callsign : "");
     ascii_fold(from, s_from, sizeof(s_from));
     ascii_fold(to,   s_to,   sizeof(s_to));
+    s_seq++;
+}
+
+unsigned route_seq(void) {
+    std::lock_guard<std::mutex> g(s_m);
+    return s_seq;
 }
 
 bool route_get(const char *callsign, char *from, size_t fn, char *to, size_t tn) {

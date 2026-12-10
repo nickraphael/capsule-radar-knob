@@ -51,8 +51,8 @@ RADAR (the main screen)
     the screen. One stop selects nothing.
   - Tap an aircraft or an airport to select it. A card shows its
     details: flight, altitude, speed, distance and route.
-  - If a photo of the aircraft appears above the card, double-tap the
-    photo to see it full screen. Tap again to close it.
+  - If a photo of the aircraft appears above the card, tap the photo
+    to see it full screen. Tap again, or turn the knob, to close it.
   - Tap an empty part of the radar to hide the card.
 
 LIST

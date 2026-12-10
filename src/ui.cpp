@@ -190,6 +190,9 @@ static bool s_clockUp = false;
 #endif
 static bool        s_cardHold = false;
 static lv_timer_t *s_cardHoldTimer = nullptr;
+#if defined(KNOB_LOOKUP_DELAY_MS)
+static lv_timer_t *s_lookupTimer = nullptr;   // starts the route/photo lookups before the card shows
+#endif
 // Tapping the radar's background hides the card but keeps the selection (boards that define
 // KEEP_SELECTION_ON_BG_TAP). This holds the hex of the aircraft whose card was dismissed: the card stays
 // hidden only while that SAME aircraft stays selected, so any other selection (or none) ends it.
@@ -1509,9 +1512,32 @@ static void card_hold_expired(lv_timer_t *t) {
     lv_timer_pause(t);
     refresh_card();                      // shows the card for whatever is selected now (or nothing)
 }
+#if defined(KNOB_LOOKUP_DELAY_MS)
+// The ring has been still for KNOB_LOOKUP_DELAY_MS: start the route and photo lookups for the selected
+// aircraft now, so they are under way (often done) by the time the card shows after KNOB_CARD_DELAY_MS.
+static void lookup_delay_expired(lv_timer_t *t) {
+    lv_timer_pause(t);
+    if (!s_cardHold) return;             // the card is already up: refresh_card() made the requests
+    AcInfo in;
+    if (!radar::selected(in)) return;
+#if defined(AIRPORT_SELECT)
+    if (in.kind == AC_KIND_AIRPORT) return;
+#endif
+    if (in.call[0] && strcmp(in.call, s_lastRouteReq) != 0) {
+        snprintf(s_lastRouteReq, sizeof(s_lastRouteReq), "%s", in.call);
+        route_request(in.call);
+    }
+    if (in.hex[0]) photo_request(in.hex);
+}
+#endif
 void ui_knob_selection_changed(void) {
     if (!s_card) return;
     s_cardHold = true;
+#if defined(KNOB_LOOKUP_DELAY_MS)
+    if (!s_lookupTimer) s_lookupTimer = lv_timer_create(lookup_delay_expired, KNOB_LOOKUP_DELAY_MS, nullptr);
+    else                lv_timer_resume(s_lookupTimer);
+    lv_timer_reset(s_lookupTimer);       // count the delay from THIS click
+#endif
     refresh_card();                      // hold is set, so this hides the card (and starts no lookups)
     if (!s_cardHoldTimer) {
         s_cardHoldTimer = lv_timer_create(card_hold_expired, KNOB_CARD_DELAY_MS, nullptr);
@@ -1521,6 +1547,18 @@ void ui_knob_selection_changed(void) {
     }
     lv_timer_reset(s_cardHoldTimer);     // count the delay from THIS click
 }
+
+#if defined(CARD_LIVE_UPDATE)
+// A route or photo result has arrived (fork-only): redraw the card now rather than at the next feed
+// poll, which can be ~2 s away. Only redraws while the card is on screen; refresh_card() does the rest.
+static void card_live_cb(lv_timer_t *) {
+    static unsigned s_rSeq = 0, s_pSeq = 0;
+    const unsigned r = route_seq(), p = photo_seq();
+    if (r == s_rSeq && p == s_pSeq) return;
+    s_rSeq = r; s_pSeq = p;
+    if (s_card && !lv_obj_has_flag(s_card, LV_OBJ_FLAG_HIDDEN)) refresh_card();
+}
+#endif
 
 // ---------------------------------------------------------------- idle clock
 // radar_view's scene steps. From the first one the HUD, the zoom button and the card make
@@ -1606,13 +1644,12 @@ void ui_show_wifi_setup(const char *apName, const char *url) {
 bool ui_wifi_setup_shown(void) { return s_setupScr != nullptr; }
 
 // ---------------------------------------------------------------- full-screen photo
-// Double-tap the aircraft photo above the card to see it full screen (boards that define PHOTO_FULLSCREEN). It is
+// Tap the aircraft photo above the card to see it full screen (boards that define PHOTO_FULLSCREEN). It is
 // the large copy photo_client fetched (PH_FULL_W x PH_FULL_H at most), centred, with its corners inside the round
 // glass. A tap anywhere, a knob click or a change of selection closes it.
 #if defined(PHOTO_FULLSCREEN)
 static lv_obj_t    *s_pfScr = nullptr, *s_pfImg = nullptr, *s_pfCredit = nullptr;
 static lv_img_dsc_t s_pfDsc = {};
-static uint32_t     s_photoTapMs = 0;               // the first tap of a possible double-tap (0 = none)
 
 bool ui_photo_full_shown(void) { return s_pfScr && !lv_obj_has_flag(s_pfScr, LV_OBJ_FLAG_HIDDEN); }
 
@@ -1674,16 +1711,11 @@ static void photo_full_open(void) {
     lv_obj_move_foreground(s_pfScr);
 }
 
-// A tap on the card's photo: the second within PHOTO_DTAP_MS of the first opens the full-screen view. A single tap
-// does nothing (the photo takes it, so it no longer hides the card the way a tap on the radar background does).
+// A tap on the card's photo opens the full-screen view (the photo takes the tap, so it does not also hide the
+// card the way a tap on the radar background does). The view closes on its own CLICKED, i.e. on release, so the
+// closing tap cannot fall through and reopen it.
 static void photo_tap_cb(lv_event_t *) {
-    const uint32_t now = lv_tick_get();
-    if (s_photoTapMs && now - s_photoTapMs <= PHOTO_DTAP_MS) {
-        s_photoTapMs = 0;
-        photo_full_open();
-    } else {
-        s_photoTapMs = now;
-    }
+    photo_full_open();
 }
 #else
 bool ui_photo_full_shown(void) { return false; }
@@ -1898,7 +1930,7 @@ static void build_card(void) {
     lv_obj_set_style_border_width(s_photo, 1, 0);
     lv_obj_add_flag(s_photo, LV_OBJ_FLAG_HIDDEN);
 #if defined(PHOTO_FULLSCREEN)
-    lv_obj_add_flag(s_photo, LV_OBJ_FLAG_CLICKABLE);        // double-tap: full screen (a swipe still reaches the tileview)
+    lv_obj_add_flag(s_photo, LV_OBJ_FLAG_CLICKABLE);        // tap: full screen (a swipe still reaches the tileview)
     lv_obj_add_event_cb(s_photo, photo_tap_cb, LV_EVENT_CLICKED, nullptr);
 #endif
 
@@ -2938,6 +2970,9 @@ void ui_create(void) {
 #endif
 
     lv_obj_set_tile_id(s_tv, 0, 0, LV_ANIM_OFF);
+#if defined(CARD_LIVE_UPDATE)
+    lv_timer_create(card_live_cb, CARD_LIVE_POLL_MS, nullptr);
+#endif
 
     ui_splash_show();   // branded boot splash on top (auto-fades)
 }

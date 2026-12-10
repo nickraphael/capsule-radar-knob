@@ -89,6 +89,14 @@
 // While the knob is turning, the aircraft detail card stays hidden; it appears once the ring has
 // been still for this long (ms). The selected plane stays highlighted on the scope meanwhile.
 #define KNOB_CARD_DELAY_MS  1500
+// The route and photo lookups for the knob's selection start once the ring has been still for this long (ms),
+// well before the card shows. Shorter than one knob click apart would start web calls mid-spin; the requests
+// only ever hold the latest aircraft, but a fetch that has started cannot be stopped.
+#define KNOB_LOOKUP_DELAY_MS 400
+// Redraw the detail card as soon as a route or photo result arrives, instead of at the next feed poll.
+// The UI checks for a new result every CARD_LIVE_POLL_MS (ms); the check is two counter reads.
+#define CARD_LIVE_UPDATE    1
+#define CARD_LIVE_POLL_MS   150
 // The WiFi signal bars live on the Stats page here, not in the radar's top row.
 #define WIFI_BARS_ON_STATS  1
 // With an aircraft selected, only ITS flight code and altitude are drawn on the scope; every other aircraft
@@ -120,14 +128,13 @@
 // Smaller also means less to download and decode, and a smaller PSRAM buffer.
 #define PH_MAXW             176
 #define PH_MAXH             117
-// Double-tap the photo to see it full screen; a tap (or a knob click) closes it. The full-screen photo is fetched at
+// Tap the photo to see it full screen; a tap (or a knob click) closes it. The full-screen photo is fetched at
 // PH_FULL_W x PH_FULL_H and the card's copy is shrunk from it, so there is still one download per aircraft. The box
 // must fit inside the round glass: a 292 x 194 box centred on the screen has its corners 175 px out (the glass is
 // 180), and a photo of another shape is fitted inside that box.
 #define PHOTO_FULLSCREEN    1
 #define PH_FULL_W           292
 #define PH_FULL_H           194
-#define PHOTO_DTAP_MS       400     // the most time between the two taps of a double-tap
 
 // ---------- Aircraft list: a wheel for the knob ----------
 // The ring scrolls the list one row per click; the row in the middle is the focus (inside a thin

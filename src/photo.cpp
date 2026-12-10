@@ -24,6 +24,7 @@ static char s_want[10] = "", s_doneHex[10] = "", s_credit[40] = "";
 static int  s_w = 0, s_h = 0;
 static int  s_fw = 0, s_fh = 0;                  // the large copy (PHOTO_FULLSCREEN); 0 = none
 static bool s_ready = false;
+static unsigned s_seq = 0;                       // bumped on every commit, so the UI can redraw at once
 
 static lv_color_t *ensure_buf() {
     if (!s_buf) {
@@ -65,6 +66,12 @@ void photo_commit_full(int w, int h, int fw, int fh, const char *hex, const char
     s_w = w; s_h = h;
     s_ready = (w > 0 && h > 0);
     s_fw = s_ready ? fw : 0; s_fh = s_ready ? fh : 0;
+    s_seq++;
+}
+
+unsigned photo_seq(void) {
+    std::lock_guard<std::mutex> g(s_m);
+    return s_seq;
 }
 
 #if defined(PHOTO_FULLSCREEN)

@@ -51,7 +51,7 @@ The original targets 466 x 466 AMOLED boards with a PMIC, audio codec and IMU. T
 - **Airports as first-class objects.** Bright magenta crosses on the scope, selectable by tap, with an info card (IATA and ICAO codes, name, **local time using the airport's own time zone rules**, distance, bearing, elevation, country), and rows in the list with a building icon.
 - **A list that is a wheel**, with plane, jet, helicopter and building icons; the centre row is the selected item.
 - **WiFi set-up on the screen.** With no saved WiFi the device shows the set-up steps instead of an empty radar, and the Settings page can forget the saved network (Reset, with a confirm step) for when the config page is out of reach.
-- **Full-screen photos.** Double-tap an aircraft's photo to see it full screen, sized to stay inside the round glass.
+- **Full-screen photos.** Tap an aircraft's photo to see it full screen, sized to stay inside the round glass.
 - **Land and sea in different colours.** The scope's map is tinted: a cool near-black sea and a slightly lifted land, in colours that suit each theme and stay well below the aircraft, airports and sweep. Worked out on the device from the coastline data once per centre or range change, then simply copied on each redraw. Lakes show as land (the data has no lakes).
 - **The sweep makes things glow.** Aircraft and airports light up bright green as the radar line passes, rising over 300 ms and fading over 3 s.
 - **Smooth page changes.** A swipe slides a pre-rendered picture of the next page at about 40 frames a second, instead of redrawing the whole screen on every frame of a finger drag (which managed about 12).
@@ -89,7 +89,7 @@ For a short, non-technical guide to hand to someone using the device, see [`gett
 
 | Page | Touch | Knob |
 |---|---|---|
-| **Radar** | Tap an aircraft or airport to select it and show its card. Double-tap the aircraft's photo to see it full screen; a tap or a knob click closes it. Tap empty background: hides the card but keeps the selection; tap it again with no card showing to clear the selection. | Steps through the aircraft clockwise by position, through a "none" stop. It skips airports; with an airport selected by touch, it moves on to the next aircraft round the dial. The card returns after the knob has been still for 1.5 s |
+| **Radar** | Tap an aircraft or airport to select it and show its card. Tap the aircraft's photo to see it full screen; a tap or a knob click closes it. Tap empty background: hides the card but keeps the selection; tap it again with no card showing to clear the selection. | Steps through the aircraft clockwise by position, through a "none" stop. It skips airports; with an airport selected by touch, it moves on to the next aircraft round the dial. The card returns after the knob has been still for 1.5 s |
 | **List** | The centre row is the selected item. Aircraft first (nearest first), then airports in range. Tap a row to select it and jump back to the radar | One row per click |
 | **Settings** | **Range** dropdown (10, 20, 30, 50, 100, 150 km), **Theme** dropdown (Phosphor, Orb, Amber CRT, Military), **Military only** checkbox, WiFi signal bars with a **Reset** button, and the config page address. The firmware version is not shown here: it is in the serial boot log and the config page footer | Not used |
 | **Weather** | Tap to change mode | Changes mode: WX RADAR, SAT CLOUDS, 3-DAY FORECAST |
@@ -289,8 +289,10 @@ Behaviour is set by macros in [`src/boards/board_knob_18.h`](src/boards/board_kn
 |---|---|---|
 | `BOOT_VIEW` | `0` | Page shown at start (0 radar, 1 list, 2 settings, 3 weather) |
 | `IDLE_DIM_MS` | `60000` | Idle time before the clock; a value saved from the config page wins |
-| `PHOTO_FULLSCREEN`, `PH_FULL_W`, `PH_FULL_H`, `PHOTO_DTAP_MS` | `1`, `292`, `194`, `400` | Double-tap the photo for a full-screen view, its largest size (kept inside the round glass), and the double-tap window in ms |
+| `PHOTO_FULLSCREEN`, `PH_FULL_W`, `PH_FULL_H` | `1`, `292`, `194` | Tap the photo for a full-screen view, and its largest size (kept inside the round glass) |
 | `KNOB_CARD_DELAY_MS` | `1500` | How long the knob must be still before the info card returns |
+| `KNOB_LOOKUP_DELAY_MS` | `400` | How long the knob must be still before the route and photo lookups start (ahead of the card) |
+| `CARD_LIVE_UPDATE`, `CARD_LIVE_POLL_MS` | `1`, `150` | Redraw the info card as soon as a route or photo arrives, and how often (ms) to check |
 | `HAPTIC_TICK_EFFECT` | `1` | The haptic click on each knob step: a DRV2605L library 1 effect number. 1 (Strong Click 100%) is the strongest; 4 is crisper; 5 (Sharp Click 60%) was the old, lighter default. The board header lists the full ladder |
 | `SWIPE_SLIDE`, `SWIPE_SLIDE_MS` | `1`, `280` | The pre-rendered page slide, and its duration. Delete `SWIPE_SLIDE` to go back to a plain finger drag |
 | `TOUCH_SCROLL_LIMIT` | `16` | How far (px) a finger may drift and still count as a tap (LVGL's default is 10) |
