@@ -99,6 +99,7 @@ static volatile bool         g_feedOk = true;                        // ADS-B fe
 static volatile uint32_t     g_lastFeedOkMs = 0;                     // millis() of the last good poll (HUD staleness)
 static volatile uint32_t     g_powerOffAtMs = 0;                     // !=0: AXP2101 power-off when millis() reaches it
 static volatile uint32_t     g_rebootAtMs = 0;                       // !=0: reboot when millis() reaches it (clean start after WiFi config)
+static volatile uint32_t     g_wifiResetAtMs = 0;                    // !=0: forget the saved WiFi and restart then (Settings page)
 static bool                  g_pmicOk = false;                       // AXP2101 answered (powers the power-off paths)
 static bool                  g_updateBlocked = false;                // /update: refused at START (cross-site), 403 sent on completion
 static bool                  g_updateDone = false;                   // /update: Update.end() succeeded -> the completion handler may reboot
@@ -844,12 +845,10 @@ static void handleSave() {
     ESP.restart();
 }
 
-static void handleWifi() {
-    if (refuseIfCrossSite()) return;
-    g_web.send(200, "text/html",
-        "<body style='background:#06100a;color:#ffb23c;font-family:sans-serif;padding:24px'>"
-        "WiFi reset. Connect to the <b>CapsuleRadar-Setup</b> network to reconfigure.</body>");
-    delay(400);                     // let the response reach the browser
+// Forget the saved WiFi network and restart, so the next boot opens the CapsuleRadar-Setup portal. Used by the config
+// page's Reset WiFi and by the Settings page's (WIFI_RESET_ON_SETTINGS). Does not return.
+static void forgetWifiAndRestart() {
+    Serial.println("[wifi] forgetting the saved network -> restarting into the setup portal");
     // The driver stores the saved AP in its own NVS namespace ("nvs.net80211"). On Arduino
     // core 3.x both wm.resetSettings() and WiFi.disconnect(true,true) can silently no-op
     // (they fail once the driver is off), so v1.3.19's reset still reconnected. Erasing that
@@ -865,6 +864,15 @@ static void handleWifi() {
     }
     delay(300);                     // let NVS finish committing before the reboot
     ESP.restart();
+}
+
+static void handleWifi() {
+    if (refuseIfCrossSite()) return;
+    g_web.send(200, "text/html",
+        "<body style='background:#06100a;color:#ffb23c;font-family:sans-serif;padding:24px'>"
+        "WiFi reset. Connect to the <b>CapsuleRadar-Setup</b> network to reconfigure.</body>");
+    delay(400);                     // let the response reach the browser
+    forgetWifiAndRestart();
 }
 
 static void handleBright() {
@@ -1290,6 +1298,9 @@ void setup() {
     ui_set_range_cb(onRangeChange);              // on-screen zoom button
     ui_set_military_cb(onMilOnlyChange);         // the Settings page's "Military only" checkbox (no-op on boards without it)
     ui_set_military_only(g_milOnly);             // ...showing the saved state
+    // The Settings page's Reset WiFi (no-op on boards without it). The erase and restart run from loop(), not from
+    // inside LVGL's event handler, after a short wait so the "Resetting WiFi" text is drawn first.
+    ui_set_wifi_reset_cb([]() { g_wifiResetAtMs = millis() + 600; });
     ui_set_units(g_units);                       // apply saved unit preset
     ui_set_range_km(g_settings.rangeKm);         // show the loaded range
     // Set the scope up NOW (coastline, airports, the list's airports) rather than at the first published snapshot,
@@ -1385,6 +1396,15 @@ void setup() {
     } else {
         Serial.println("[wifi] config portal open - join 'CapsuleRadar-Setup' to set WiFi; UI stays live");
         g_bootedIntoPortal = true;   // saved WiFi may just not be up yet (car hotspot) -> loop() retries it
+        // No saved network at all (first boot, or after Reset WiFi): the radar has nothing to show, so the screen
+        // explains how to set it up instead. With a saved network that is just not in range, the radar stays up.
+        if (!g_wm.getWiFiIsSaved()) {
+            IPAddress ap = WiFi.softAPIP();                              // the portal's address
+            if (ap == IPAddress(0, 0, 0, 0)) ap = IPAddress(192, 168, 4, 1);   // (WiFiManager's default, should the AP be slow)
+            const String url = "http://" + ap.toString();
+            Serial.printf("[wifi] no saved network -> setup screen (%s)\n", url.c_str());
+            ui_show_wifi_setup("CapsuleRadar-Setup", url.c_str());
+        }
     }
 
     // --- OTA ---------------------------------------------------------------
@@ -1466,6 +1486,7 @@ void loop() {
 
     // scheduled reboot after a fresh WiFi config (see setSaveConfigCallback)
     if (g_rebootAtMs && (int32_t)(millis() - g_rebootAtMs) >= 0) { delay(50); ESP.restart(); }
+    if (g_wifiResetAtMs && (int32_t)(millis() - g_wifiResetAtMs) >= 0) forgetWifiAndRestart();   // Settings page Reset WiFi
     if (g_powerOffAtMs && (int32_t)(millis() - g_powerOffAtMs) >= 0) {
         g_powerOffAtMs = 0;
         // The button lives on the Stats view, so the remembered view would bring the radar
@@ -1654,7 +1675,8 @@ void loop() {
     // Idle: the clock, or the plain dim. Checked on every pass, so the touch that wakes the
     // radar sends the clock away at once. The clock needs the radar view on screen and a
     // known time (radar::setClock refuses without one, and is asked again next pass).
-    g_idle = g_idleDimMs > 0 && display::inactiveMs() > g_idleDimMs;
+    g_idle = g_idleDimMs > 0 && display::inactiveMs() > g_idleDimMs
+             && !ui_wifi_setup_shown();          // the setup instructions stay at full brightness
     const bool wantClock = g_clockOn && g_idle && ui_sweep_visible();
     g_clockHold = wantClock && radar::emergencyInRange();      // an emergency nearby: radar stays up
     const bool showClock = wantClock && !g_clockHold;

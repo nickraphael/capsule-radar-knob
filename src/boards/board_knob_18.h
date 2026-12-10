@@ -191,6 +191,24 @@
 // LVGL's own default is 10; a fingertip on a screen this small rolls more than that. Swipes just need to be 16 px
 // instead of 10 before they are recognised.
 #define TOUCH_SCROLL_LIMIT  16
+// "Reset WiFi" from the device itself (this board has no button, so without it the saved network can only be cleared
+// from the config page, which needs that network). A small Reset button ends the "Wifi strength" row; it opens a
+// confirm panel over the page, and only that panel's Reset forgets the network and restarts into CapsuleRadar-Setup.
+// Delete the WIFI_RESET_ON_SETTINGS line to remove it. The row's button (px; its centre is on STATS_WIFI_Y, so a
+// 30 px button spans 59..89, between the checkbox above and the network text below):
+#define WIFI_RESET_ON_SETTINGS 1
+#define WIFI_RESET_BTN_W    72
+#define WIFI_RESET_BTN_H    30
+#define WIFI_RESET_BTN_GAP  14      // from the bars to the button
+// The confirm panel, as offsets from the middle of the glass: title, message (wrapped to WIFI_RESET_MSG_W), and the
+// Cancel / Reset pair side by side, each a full fingertip target.
+#define WIFI_RESET_TITLE_Y  -70
+#define WIFI_RESET_MSG_Y    -14
+#define WIFI_RESET_MSG_W    250
+#define WIFI_RESET_CHOICE_Y 62
+#define WIFI_RESET_CHOICE_W 110
+#define WIFI_RESET_CHOICE_H 56
+#define WIFI_RESET_CHOICE_GAP 20
 // The network text under the wifi bars shows just the IP address, without the centre point's coordinates.
 #define STATS_NET_NO_GEO    1
 // Weather: its layout is positioned from the panel's TOP edge, for a 462 px panel. Centred on this

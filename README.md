@@ -52,7 +52,7 @@ The original targets 466 x 466 AMOLED boards with a PMIC, audio codec and IMU. T
 - **A list that is a wheel**, with plane, jet, helicopter and building icons; the centre row is the selected item.
 - **The sweep makes things glow.** Aircraft and airports light up bright green as the radar line passes, rising over 300 ms and fading over 3 s.
 - **Smooth page changes.** A swipe slides a pre-rendered picture of the next page at about 40 frames a second, instead of redrawing the whole screen on every frame of a finger drag (which managed about 12).
-- **A Settings page** with a range dropdown, a "Military only" checkbox, WiFi signal strength and the config page address.
+- **A Settings page** with a range dropdown, a "Military only" checkbox, WiFi signal strength with a WiFi reset, and the config page address.
 - **Less clutter when it is busy.** With something selected, the other aircraft hide their flight code and altitude, once at least a chosen number of aircraft are on screen (a setting on the config page).
 - **Weather sized for the glass**: radar and cloud pictures at a 320 px circle, the satellite picture covering a true 75 km radius, a location line, and a 3-day forecast as the default.
 - **A build workflow for locked-down Windows machines**: everything compiles inside Docker, and only flashing runs on Windows. See [Deploying](#deploying-build-flash-update).
@@ -78,7 +78,7 @@ All pins live in [`src/boards/board_knob_18.h`](src/boards/board_knob_18.h).
 
 ## Using the device
 
-**First boot.** Join the open WiFi network **`CapsuleRadar-Setup`** from your phone, pick your 2.4 GHz network (the S3 has no 5 GHz radio) and enter the password. Then browse to **`http://capsuleradar.local/`** (or the IP shown on the Settings page) to set your centre point, units, theme and the rest.
+**First boot.** With no saved WiFi the device shows a **WIFI SETUP** screen instead of the radar, with these steps. Join the open WiFi network **`CapsuleRadar-Setup`** from your phone (the setup page usually opens by itself; if not, browse to `http://192.168.4.1`), pick your 2.4 GHz network (the S3 has no 5 GHz radio) and enter the password. Then browse to **`http://capsuleradar.local/`** (or the IP shown on the Settings page) to set your centre point, units, theme and the rest.
 
 **Pages.** Swipe left and right: Radar, List, Settings, Weather.
 
@@ -86,12 +86,14 @@ All pins live in [`src/boards/board_knob_18.h`](src/boards/board_knob_18.h).
 |---|---|---|
 | **Radar** | Tap an aircraft or airport to select it and show its card. Tap empty background: hides the card but keeps the selection; tap it again with no card showing to clear the selection | Steps the selection clockwise by position, through a "none" stop. The card returns after the knob has been still for 1.5 s |
 | **List** | The centre row is the selected item. Aircraft first (nearest first), then airports in range | One row per click |
-| **Settings** | **Range** dropdown (10, 20, 30, 50, 100, 150 km), **Theme** dropdown (Phosphor, Orb, Amber CRT, Military), **Military only** checkbox, WiFi signal bars and the config page address. The firmware version is not shown here: it is in the serial boot log and the config page footer | Not used |
+| **Settings** | **Range** dropdown (10, 20, 30, 50, 100, 150 km), **Theme** dropdown (Phosphor, Orb, Amber CRT, Military), **Military only** checkbox, WiFi signal bars with a **Reset** button, and the config page address. The firmware version is not shown here: it is in the serial boot log and the config page footer | Not used |
 | **Weather** | Tap to change mode | Changes mode: WX RADAR, SAT CLOUDS, 3-DAY FORECAST |
 
 **Idle.** After 60 s with no touch or knob the radar turns into an analog clock (changeable on the config page, "Clock or dim after"). The first touch or click only wakes it.
 
 **Military only** is the same setting as the config page's. Switching it on filters what is already on screen at once. Switching it off has to fetch the other aircraft, so they appear within a few seconds. With it on and none in range, the scope still shows its map and airports, and the List says "No aircraft or airports in range".
+
+**Changing WiFi network.** To forget the saved network, tap **Reset** next to the WiFi bars on the Settings page and confirm, or use **Reset WiFi** at the bottom of the config page. The device restarts on the WIFI SETUP screen and opens `CapsuleRadar-Setup` again, as on the first boot. Your location and other settings are kept. If the saved network is simply out of range, the device keeps the radar on screen but also opens `CapsuleRadar-Setup` at start-up (while still retrying the old network), so a reset is not always needed.
 
 **Airports** appear only when they are inside the current range, and only with "Show airports" on (the config page).
 
@@ -290,6 +292,7 @@ Behaviour is set by macros in [`src/boards/board_knob_18.h`](src/boards/board_kn
 | `SWEEP_GLOW`, `GLOW_RISE_MS`, `GLOW_FADE_MS`, `GLOW_LEVELS` | `1`, `300`, `3000`, `16` | The glow as the sweep passes |
 | `LABELS_SELECTED_ONLY` | `1` | Other aircraft hide their text while one is selected (threshold on the config page) |
 | `SETTINGS_PAGE`, `RANGE_ON_STATS`, `WIFI_BARS_ON_STATS` | `1` | The Settings page, with the range dropdown and the WiFi bars on it |
+| `WIFI_RESET_ON_SETTINGS` | `1` | The Reset button beside the WiFi bars and its confirm panel (`WIFI_RESET_*` set their sizes and positions) |
 | `WX_VIEW_D` | `320` | Diameter (px) of the weather pictures; at most 360 |
 | `CLOUD_RADIUS_KM` | `75` | Radius the satellite picture covers |
 | `STATS_*_Y` | | Vertical positions of the Settings page's rows |

@@ -28,6 +28,13 @@ void ui_set_range_cb(void (*cb)(float km));  // on-screen zoom button -> notify 
 // at boot and whenever the web page changes it, so the checkbox always shows the real state.
 void ui_set_military_cb(void (*cb)(bool on));
 void ui_set_military_only(bool on);
+// "Reset WiFi" on the Settings page (boards that define WIFI_RESET_ON_SETTINGS; a no-op elsewhere). The callback runs
+// once the user has confirmed: main forgets the saved network and restarts into the setup portal.
+void ui_set_wifi_reset_cb(void (*cb)(void));
+// Started with no saved WiFi: cover every page with set-up instructions (join `apName`, open `url`). Stays up until
+// the device restarts, which it does once WiFi is saved in the portal.
+void ui_show_wifi_setup(const char *apName, const char *url);
+bool ui_wifi_setup_shown(void);
 void ui_set_range_km(float km);              // update the zoom button label / sync the cycle
 void ui_set_units(int preset);               // 0 = Aviation (ft,kt,km) · 1 = Metric (m,km/h,km) · 2 = Imperial (ft,mph,mi)
 void ui_set_large_text(bool on);             // accessibility: bigger fonts everywhere. Call BEFORE ui_create()

@@ -1541,8 +1541,64 @@ static void clock_catcher_release_cb(lv_event_t *e) {
     if (!s_clockUp) lv_obj_add_flag(lv_event_get_target(e), LV_OBJ_FLAG_HIDDEN);
 }
 
+// ---------------------------------------------------------------- WiFi setup screen
+// Shown instead of the radar when the device starts with no saved WiFi: it says how to set it up. It sits on the
+// top layer over every page and takes all touches. It is never hidden again: saving WiFi in the portal restarts the
+// device (see main.cpp's save callback), which then starts on the radar.
+static lv_obj_t *s_setupScr = nullptr;
+
+#ifndef SETUP_TEXT_W                // the width the setup screen's text wraps at (board headers may set it)
+#define SETUP_TEXT_W 280
+#endif
+#ifndef SETUP_TITLE_Y               // offsets from the middle of the screen
+#define SETUP_TITLE_Y -118
+#endif
+#ifndef SETUP_BODY_Y
+#define SETUP_BODY_Y 10
+#endif
+
+static lv_obj_t *setup_label(lv_obj_t *parent, const char *text, const lv_font_t *font, lv_color_t col) {
+    lv_obj_t *l = lv_label_create(parent);
+    lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(l, SETUP_TEXT_W);
+    lv_obj_set_style_text_font(l, font, 0);
+    lv_obj_set_style_text_color(l, col, 0);
+    lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+    lv_label_set_recolor(l, true);             // "#rrggbb text#" picks out the network name and the address
+    lv_label_set_text(l, text);
+    return l;
+}
+
+void ui_show_wifi_setup(const char *apName, const char *url) {
+    if (s_setupScr) return;
+    s_setupScr = lv_obj_create(lv_layer_top());
+    lv_obj_remove_style_all(s_setupScr);
+    lv_obj_set_size(s_setupScr, SCREEN_W, SCREEN_H);
+    lv_obj_center(s_setupScr);
+    lv_obj_set_style_bg_color(s_setupScr, lv_color_black(), 0);
+    lv_obj_set_style_bg_opa(s_setupScr, LV_OPA_COVER, 0);
+    lv_obj_add_flag(s_setupScr, LV_OBJ_FLAG_CLICKABLE);   // takes every touch: nothing under it can be swiped or tapped
+    lv_obj_clear_flag(s_setupScr, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_SCROLL_CHAIN);
+
+    lv_obj_t *t = setup_label(s_setupScr, "WIFI SETUP", &lv_font_montserrat_20, UI_GREEN);
+    lv_obj_align(t, LV_ALIGN_CENTER, 0, SETUP_TITLE_Y);
+
+    char body[256];
+    snprintf(body, sizeof(body),
+             "This device needs WiFi.\n\n"
+             "1. On your phone, join\n#1dff86 %s#\n\n"
+             "2. If no page opens, go to\n#1dff86 %s#\n\n"
+             "3. Pick your network\nand enter its password",
+             apName, url);
+    lv_obj_t *b = setup_label(s_setupScr, body, F14(), UI_INK);
+    lv_obj_align(b, LV_ALIGN_CENTER, 0, SETUP_BODY_Y);
+}
+
+bool ui_wifi_setup_shown(void) { return s_setupScr != nullptr; }
+
 // Sweep compositor hooks (polled by display.cpp every loop pass).
 bool ui_sweep_visible(void) {
+    if (s_setupScr) return false;              // the setup screen covers the radar: no sweep, no idle clock
     return s_tv && lv_tileview_get_tile_act(s_tv) == s_tileRadar && !lv_obj_is_scrolling(s_tv);
 }
 
@@ -1827,10 +1883,17 @@ void ui_splash_show(void) {
 // (lv_obj_set_tile_id): the slide therefore only calls it itself if that event did not. (It used to call it
 // unconditionally, so every slide built the page twice.)
 static uint32_t s_arrivals = 0;                            // how many times a page has arrived (lets the slide see if LVGL's own event already ran one)
+#if defined(WIFI_RESET_ON_SETTINGS) && defined(SETTINGS_PAGE) && defined(WIFI_BARS_ON_STATS)
+static void wifi_reset_close(void);              // (the Settings page's Reset WiFi confirm panel, further down)
+#endif
+
 static void page_arrived(void) {
     ++s_arrivals;
 #if defined(RANGE_ON_STATS)
     settings_lists_close();                      // an open dropdown list belongs to the Settings page: it must not stay up over the next one
+#endif
+#if defined(WIFI_RESET_ON_SETTINGS) && defined(SETTINGS_PAGE) && defined(WIFI_BARS_ON_STATS)
+    wifi_reset_close();                          // likewise the Reset WiFi confirm panel
 #endif
     refresh_active_tile();
 #if defined(LIST_WHEEL)
@@ -2126,6 +2189,108 @@ void ui_set_military_cb(void (*cb)(bool on)) { (void)cb; }
 void ui_set_military_only(bool on) { (void)on; }
 #endif
 
+#if defined(WIFI_RESET_ON_SETTINGS) && defined(SETTINGS_PAGE) && defined(WIFI_BARS_ON_STATS)
+// ---- "Reset WiFi" on the Settings page (fork-only: boards that define WIFI_RESET_ON_SETTINGS) ----
+// A small Reset button at the end of the "Wifi strength" row opens a confirm panel over the page. Only its Reset
+// button calls main, which forgets the saved network and restarts into the CapsuleRadar-Setup portal: the same
+// thing as the config page's Reset WiFi, for when that page cannot be reached. Leaving the page closes the panel.
+static lv_obj_t *s_wrPanel = nullptr, *s_wrMsg = nullptr, *s_wrBtns = nullptr;
+static void   (*s_wifiResetFn)(void) = nullptr;
+static bool      s_wifiResetting = false;              // Reset was confirmed: main is about to restart
+
+void ui_set_wifi_reset_cb(void (*cb)(void)) { s_wifiResetFn = cb; }
+
+static void wifi_reset_close(void) {
+    if (s_wrPanel && !s_wifiResetting) lv_obj_add_flag(s_wrPanel, LV_OBJ_FLAG_HIDDEN);
+}
+
+static lv_obj_t *make_wr_button(lv_obj_t *parent, const char *text, lv_color_t col, lv_coord_t x, lv_coord_t w,
+                                lv_coord_t h, lv_coord_t y, lv_event_cb_t cb) {
+    lv_obj_t *b = lv_btn_create(parent);
+    lv_obj_set_size(b, w, h);
+    lv_obj_align(b, LV_ALIGN_CENTER, x, y);
+    lv_obj_set_style_radius(b, 12, 0);
+    lv_obj_set_style_bg_color(b, UI_PANEL, 0);
+    lv_obj_set_style_bg_opa(b, 225, 0);
+    lv_obj_set_style_border_color(b, col, 0);
+    lv_obj_set_style_border_width(b, 1, 0);
+    lv_obj_set_style_shadow_width(b, 0, 0);
+    lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, nullptr);
+    lv_obj_t *l = lv_label_create(b);
+    lv_label_set_text(l, text);
+    lv_obj_set_style_text_font(l, F16(), 0);
+    lv_obj_set_style_text_color(l, col, 0);
+    lv_obj_center(l);
+    return b;
+}
+
+static void wifi_reset_open_cb(lv_event_t *) {
+    if (!s_wifiResetFn || !s_wrPanel) return;
+#if defined(RANGE_ON_STATS)
+    settings_lists_close();
+#endif
+    lv_obj_clear_flag(s_wrPanel, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void wifi_reset_confirm_cb(lv_event_t *) {
+    if (s_wifiResetting || !s_wifiResetFn) return;
+    s_wifiResetting = true;
+    lv_label_set_text(s_wrMsg, "Resetting WiFi...\n\nThen join\nCapsuleRadar-Setup");
+    lv_obj_add_flag(s_wrBtns, LV_OBJ_FLAG_HIDDEN);
+    s_wifiResetFn();                                    // main waits a moment so this text shows, then restarts
+}
+
+// The row's Reset button, centred at `x`, `y`. `parent` is the Settings page's round panel.
+static void make_wifi_reset_button(lv_obj_t *parent, lv_coord_t x, lv_coord_t y) {
+    lv_obj_t *b = make_wr_button(parent, "Reset", UI_EMERG, x, WIFI_RESET_BTN_W, WIFI_RESET_BTN_H, y,
+                                 wifi_reset_open_cb);
+    lv_obj_set_style_text_font(lv_obj_get_child(b, 0), F14(), 0);
+}
+
+// The confirm panel: covers the whole page (and takes its taps), hidden until the button is tapped. Build it after
+// every other control on the page, so it is drawn over them.
+static void make_wifi_reset_panel(lv_obj_t *parent) {
+    s_wrPanel = lv_obj_create(parent);
+    lv_obj_remove_style_all(s_wrPanel);
+    lv_obj_set_size(s_wrPanel, LV_PCT(100), LV_PCT(100));
+    lv_obj_center(s_wrPanel);
+    lv_obj_set_style_bg_color(s_wrPanel, lv_color_hex(0x05100A), 0);
+    lv_obj_set_style_bg_opa(s_wrPanel, LV_OPA_COVER, 0);
+    lv_obj_add_flag(s_wrPanel, LV_OBJ_FLAG_CLICKABLE);         // a tap on the panel must not reach the page under it
+    lv_obj_clear_flag(s_wrPanel, LV_OBJ_FLAG_SCROLLABLE);
+
+    lv_obj_t *t = lv_label_create(s_wrPanel);
+    lv_label_set_text(t, "RESET WIFI?");
+    lv_obj_set_style_text_font(t, F16(), 0);
+    lv_obj_set_style_text_color(t, UI_EMERG, 0);
+    lv_obj_align(t, LV_ALIGN_CENTER, 0, WIFI_RESET_TITLE_Y);
+
+    s_wrMsg = lv_label_create(s_wrPanel);
+    lv_label_set_long_mode(s_wrMsg, LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(s_wrMsg, WIFI_RESET_MSG_W);
+    lv_label_set_text(s_wrMsg, "Forgets the saved network and restarts. Then join CapsuleRadar-Setup to pick a new one.");
+    lv_obj_set_style_text_font(s_wrMsg, F14(), 0);
+    lv_obj_set_style_text_color(s_wrMsg, UI_INK, 0);
+    lv_obj_set_style_text_align(s_wrMsg, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_align(s_wrMsg, LV_ALIGN_CENTER, 0, WIFI_RESET_MSG_Y);
+
+    s_wrBtns = lv_obj_create(s_wrPanel);                       // the two buttons, hidden together once confirmed
+    lv_obj_remove_style_all(s_wrBtns);
+    lv_obj_set_size(s_wrBtns, LV_PCT(100), LV_PCT(100));
+    lv_obj_center(s_wrBtns);
+    lv_obj_clear_flag(s_wrBtns, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    const lv_coord_t half = (WIFI_RESET_CHOICE_W + WIFI_RESET_CHOICE_GAP) / 2;
+    make_wr_button(s_wrBtns, "Cancel", UI_GREEN, -half, WIFI_RESET_CHOICE_W, WIFI_RESET_CHOICE_H, WIFI_RESET_CHOICE_Y,
+                   [](lv_event_t *) { wifi_reset_close(); });
+    make_wr_button(s_wrBtns, "Reset", UI_EMERG, half, WIFI_RESET_CHOICE_W, WIFI_RESET_CHOICE_H, WIFI_RESET_CHOICE_Y,
+                   wifi_reset_confirm_cb);
+
+    lv_obj_add_flag(s_wrPanel, LV_OBJ_FLAG_HIDDEN);
+}
+#else
+void ui_set_wifi_reset_cb(void (*cb)(void)) { (void)cb; }
+#endif
+
 void ui_create(void) {
     lv_obj_t *scr = lv_scr_act();
     lv_obj_set_style_bg_color(scr, lv_color_black(), 0);
@@ -2341,7 +2506,13 @@ void ui_create(void) {
         lv_point_t ls;
         lv_txt_get_size(&ls, kWifiLabel, F14(), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
         const int gap = 8, barsW = 21;                                   // barsW: make_wifi_bars' container width
+#if defined(WIFI_RESET_ON_SETTINGS) && defined(SETTINGS_PAGE)
+        // ... and a Reset button at the end of the row:  Wifi strength  [bars]   [Reset]
+        const int total = ls.x + gap + barsW + WIFI_RESET_BTN_GAP + WIFI_RESET_BTN_W;
+        make_wifi_reset_button(sp, (lv_coord_t)(total / 2 - WIFI_RESET_BTN_W / 2), STATS_WIFI_Y);
+#else
         const int total = ls.x + gap + barsW;
+#endif
         make_wifi_bars(sp, LV_ALIGN_CENTER, (lv_coord_t)(-total / 2 + ls.x + gap + barsW / 2), STATS_WIFI_Y);
         lv_obj_t *wl = lv_label_create(sp);
         lv_obj_set_style_text_font(wl, F14(), 0);
@@ -2362,6 +2533,9 @@ void ui_create(void) {
 #endif
 #if defined(SETTINGS_PAGE)
     make_military_checkbox(sp);                  // "Military only", under Theme
+#endif
+#if defined(WIFI_RESET_ON_SETTINGS) && defined(SETTINGS_PAGE) && defined(WIFI_BARS_ON_STATS)
+    make_wifi_reset_panel(sp);                   // last: the confirm panel is drawn over everything above
 #endif
 
     // power off (hold) -- top of the Stats view, under the title
