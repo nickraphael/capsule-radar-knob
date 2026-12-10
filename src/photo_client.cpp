@@ -32,6 +32,30 @@ static bool jpg_out(int16_t x, int16_t y, uint16_t w, uint16_t h, uint16_t *bmp)
     return true;
 }
 
+#if defined(PHOTO_FULLSCREEN)
+// Shrink the large photo (sw x sh) to fit inside maxW x maxH, keeping its shape, by averaging each destination
+// pixel's patch of source pixels. Writes the size it made to *ow x *oh. A photo that already fits is copied 1:1.
+static void shrink_into(lv_color_t *dst, int maxW, int maxH, const lv_color_t *src, int sw, int sh, int *ow, int *oh) {
+    float s = fminf((float)maxW / sw, (float)maxH / sh);
+    if (s > 1.0f) s = 1.0f;
+    const int dw = max(1, (int)lroundf(sw * s)), dh = max(1, (int)lroundf(sh * s));
+    for (int y = 0; y < dh; ++y) {
+        const int y0 = y * sh / dh, y1 = max(y0 + 1, (y + 1) * sh / dh);
+        for (int x = 0; x < dw; ++x) {
+            const int x0 = x * sw / dw, x1 = max(x0 + 1, (x + 1) * sw / dw);
+            uint32_t r = 0, g = 0, b = 0, n = 0;
+            for (int yy = y0; yy < y1; ++yy)
+                for (int xx = x0; xx < x1; ++xx) {
+                    const uint16_t c = src[yy * sw + xx].full;
+                    r += c >> 11; g += (c >> 5) & 0x3F; b += c & 0x1F; ++n;
+                }
+            dst[y * dw + x].full = (uint16_t)(((r / n) << 11) | ((g / n) << 5) | (b / n));
+        }
+    }
+    *ow = dw; *oh = dh;
+}
+#endif
+
 // GET a URL into a freshly heap_caps(PSRAM) buffer. Caller frees with heap_caps_free.
 static bool http_get(const char *url, uint8_t **out, size_t *outLen, size_t maxLen) {
     *out = nullptr; *outLen = 0;
@@ -140,6 +164,11 @@ bool photo_fetch(const char *hex) {
     else if (strncmp(bare, "http://",  7) == 0) bare += 7;
     int canvasW = 232, canvasH = 156;
     photo_buffer(&canvasW, &canvasH);                 // resize to fit the canvas (preserve aspect)
+#if defined(PHOTO_FULLSCREEN)
+    // Fetch the full-screen size instead: the card's smaller copy is shrunk from it on the device.
+    lv_color_t *fullBuf = photo_full_buffer(&canvasW, &canvasH);
+    if (!fullBuf) photo_buffer(&canvasW, &canvasH);   // no PSRAM for the large copy: the card's size, as before
+#endif
     char proxUrl[256];
     snprintf(proxUrl, sizeof(proxUrl),
              "https://images.weserv.nl/?url=%s&w=%d&h=%d&fit=inside&output=jpg", bare, canvasW, canvasH);
@@ -150,6 +179,11 @@ bool photo_fetch(const char *hex) {
     // 3) decode into the shared PSRAM buffer, scaled to fit
     int maxW = 0, maxH = 0;
     lv_color_t *dst = photo_buffer(&maxW, &maxH);
+#if defined(PHOTO_FULLSCREEN)
+    int cardW = maxW, cardH = maxH;                   // the card's box, for the shrunk copy
+    lv_color_t *cardBuf = dst;
+    if (fullBuf) dst = photo_full_buffer(&maxW, &maxH);
+#endif
     uint16_t jw = 0, jh = 0;
     if (TJpgDec.getJpgSize(&jw, &jh, img, ilen) != JDR_OK || jw == 0 || jh == 0) {
         Serial.printf("[photo] %s: getJpgSize failed\n", hex);
@@ -169,6 +203,15 @@ bool photo_fetch(const char *hex) {
     heap_caps_free(img);
 
     if (jr != JDR_OK) { photo_commit(0, 0, hex, ""); return false; }
+#if defined(PHOTO_FULLSCREEN)
+    if (fullBuf) {
+        int cw = 0, ch = 0;
+        shrink_into(cardBuf, cardW, cardH, s_dst, s_dstW, s_dstH, &cw, &ch);
+        photo_commit_full(cw, ch, s_dstW, s_dstH, hex, credit);
+        Serial.printf("[photo] %s: %dx%d, card copy %dx%d, by %s\n", hex, s_dstW, s_dstH, cw, ch, credit);
+        return true;
+    }
+#endif
     photo_commit(s_dstW, s_dstH, hex, credit);
     Serial.printf("[photo] %s: %dx%d (scale 1/%d) by %s\n", hex, s_dstW, s_dstH, scale, credit);
     return true;

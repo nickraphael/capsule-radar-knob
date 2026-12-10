@@ -1660,7 +1660,10 @@ void loop() {
         if (clicks != 0) {
             const bool wasIdle = g_idle || radar::clockRequested();    // state BEFORE this click
             display::noteActivity();
-            if (!wasIdle && ui_list_active()) {
+            if (ui_photo_full_shown()) {
+                ui_photo_full_close();           // a click closes the full-screen photo (and selects nothing)
+                haptic_tick();
+            } else if (!wasIdle && ui_list_active()) {
                 if (ui_list_scroll(clicks)) haptic_tick();    // the list is a wheel: one row per click
             } else if (!wasIdle && ui_weather_active()) {
                 if (ui_weather_cycle(clicks)) haptic_tick();     // weather page: the ring flips radar / clouds / forecast

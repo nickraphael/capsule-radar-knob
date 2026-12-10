@@ -120,6 +120,14 @@
 // Smaller also means less to download and decode, and a smaller PSRAM buffer.
 #define PH_MAXW             176
 #define PH_MAXH             117
+// Double-tap the photo to see it full screen; a tap (or a knob click) closes it. The full-screen photo is fetched at
+// PH_FULL_W x PH_FULL_H and the card's copy is shrunk from it, so there is still one download per aircraft. The box
+// must fit inside the round glass: a 292 x 194 box centred on the screen has its corners 175 px out (the glass is
+// 180), and a photo of another shape is fitted inside that box.
+#define PHOTO_FULLSCREEN    1
+#define PH_FULL_W           292
+#define PH_FULL_H           194
+#define PHOTO_DTAP_MS       400     // the most time between the two taps of a double-tap
 
 // ---------- Aircraft list: a wheel for the knob ----------
 // The ring scrolls the list one row per click; the row in the middle is the focus (inside a thin

@@ -85,7 +85,7 @@ All pins live in [`src/boards/board_knob_18.h`](src/boards/board_knob_18.h).
 
 | Page | Touch | Knob |
 |---|---|---|
-| **Radar** | Tap an aircraft or airport to select it and show its card. Tap empty background: hides the card but keeps the selection; tap it again with no card showing to clear the selection | Steps through the aircraft clockwise by position, through a "none" stop. It skips airports; with an airport selected by touch, it moves on to the next aircraft round the dial. The card returns after the knob has been still for 1.5 s |
+| **Radar** | Tap an aircraft or airport to select it and show its card. Double-tap the aircraft's photo to see it full screen; a tap or a knob click closes it. Tap empty background: hides the card but keeps the selection; tap it again with no card showing to clear the selection | Steps through the aircraft clockwise by position, through a "none" stop. It skips airports; with an airport selected by touch, it moves on to the next aircraft round the dial. The card returns after the knob has been still for 1.5 s |
 | **List** | The centre row is the selected item. Aircraft first (nearest first), then airports in range | One row per click |
 | **Settings** | **Range** dropdown (10, 20, 30, 50, 100, 150 km), **Theme** dropdown (Phosphor, Orb, Amber CRT, Military), **Military only** checkbox, WiFi signal bars with a **Reset** button, and the config page address. The firmware version is not shown here: it is in the serial boot log and the config page footer | Not used |
 | **Weather** | Tap to change mode | Changes mode: WX RADAR, SAT CLOUDS, 3-DAY FORECAST |
@@ -285,6 +285,7 @@ Behaviour is set by macros in [`src/boards/board_knob_18.h`](src/boards/board_kn
 |---|---|---|
 | `BOOT_VIEW` | `0` | Page shown at start (0 radar, 1 list, 2 settings, 3 weather) |
 | `IDLE_DIM_MS` | `60000` | Idle time before the clock; a value saved from the config page wins |
+| `PHOTO_FULLSCREEN`, `PH_FULL_W`, `PH_FULL_H`, `PHOTO_DTAP_MS` | `1`, `292`, `194`, `400` | Double-tap the photo for a full-screen view, its largest size (kept inside the round glass), and the double-tap window in ms |
 | `KNOB_CARD_DELAY_MS` | `1500` | How long the knob must be still before the info card returns |
 | `HAPTIC_TICK_EFFECT` | `1` | The haptic click on each knob step: a DRV2605L library 1 effect number. 1 (Strong Click 100%) is the strongest; 4 is crisper; 5 (Sharp Click 60%) was the old, lighter default. The board header lists the full ladder |
 | `SWIPE_SLIDE`, `SWIPE_SLIDE_MS` | `1`, `280` | The pre-rendered page slide, and its duration. Delete `SWIPE_SLIDE` to go back to a plain finger drag |

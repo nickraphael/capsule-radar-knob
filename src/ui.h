@@ -35,6 +35,9 @@ void ui_set_wifi_reset_cb(void (*cb)(void));
 // the device restarts, which it does once WiFi is saved in the portal.
 void ui_show_wifi_setup(const char *apName, const char *url);
 bool ui_wifi_setup_shown(void);
+// The full-screen aircraft photo (double-tap the card's photo; boards that define PHOTO_FULLSCREEN, else no-ops).
+bool ui_photo_full_shown(void);
+void ui_photo_full_close(void);
 void ui_set_range_km(float km);              // update the zoom button label / sync the cycle
 void ui_set_units(int preset);               // 0 = Aviation (ft,kt,km) · 1 = Metric (m,km/h,km) · 2 = Imperial (ft,mph,mi)
 void ui_set_large_text(bool on);             // accessibility: bigger fonts everywhere. Call BEFORE ui_create()

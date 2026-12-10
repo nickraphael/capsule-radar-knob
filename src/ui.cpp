@@ -51,6 +51,9 @@ static lv_obj_t *s_tileRadar = nullptr, *s_tileList = nullptr, *s_tileStats = nu
 static lv_obj_t *s_card = nullptr, *s_cardTitle = nullptr, *s_cardL = nullptr, *s_cardR = nullptr;
 static lv_obj_t *s_cardRoute = nullptr;
 static lv_obj_t *s_photo = nullptr, *s_photoCredit = nullptr;   // aircraft photo above the card
+#if defined(PHOTO_FULLSCREEN)
+static char s_pfHex[10] = "";            // the aircraft whose photo is showing full screen ("" = none; see ui_photo_full_*)
+#endif
 static char s_lastRouteReq[12] = "";
 static lv_obj_t *s_hudWifi = nullptr, *s_hudCount = nullptr, *s_hudClock = nullptr, *s_hudBatt = nullptr, *s_hudDate = nullptr;
 static lv_obj_t *s_hudBars[4] = { nullptr, nullptr, nullptr, nullptr };   // WiFi signal-strength bars
@@ -259,6 +262,9 @@ static void refresh_card(void) {
     // A dismissed card stays hidden only while that same aircraft stays selected. Selecting another
     // aircraft, or none (the knob's "none" stop, or the aircraft leaving the feed), ends the dismissal.
     if (!sel || (s_dismissedHex[0] && strcmp(s_dismissedHex, in.hex) != 0)) s_dismissedHex[0] = 0;
+#endif
+#if defined(PHOTO_FULLSCREEN)
+    if (s_pfHex[0] && (!sel || strcmp(s_pfHex, in.hex) != 0)) ui_photo_full_close();   // another aircraft, or none
 #endif
     if (s_clockUp || s_cardHold || s_dismissedHex[0] || !sel) {
         lv_obj_add_flag(s_card, LV_OBJ_FLAG_HIDDEN);
@@ -1596,9 +1602,95 @@ void ui_show_wifi_setup(const char *apName, const char *url) {
 
 bool ui_wifi_setup_shown(void) { return s_setupScr != nullptr; }
 
+// ---------------------------------------------------------------- full-screen photo
+// Double-tap the aircraft photo above the card to see it full screen (boards that define PHOTO_FULLSCREEN). It is
+// the large copy photo_client fetched (PH_FULL_W x PH_FULL_H at most), centred, with its corners inside the round
+// glass. A tap anywhere, a knob click or a change of selection closes it.
+#if defined(PHOTO_FULLSCREEN)
+static lv_obj_t    *s_pfScr = nullptr, *s_pfImg = nullptr, *s_pfCredit = nullptr;
+static lv_img_dsc_t s_pfDsc = {};
+static uint32_t     s_photoTapMs = 0;               // the first tap of a possible double-tap (0 = none)
+
+bool ui_photo_full_shown(void) { return s_pfScr && !lv_obj_has_flag(s_pfScr, LV_OBJ_FLAG_HIDDEN); }
+
+void ui_photo_full_close(void) {
+    if (!ui_photo_full_shown()) return;
+    lv_obj_add_flag(s_pfScr, LV_OBJ_FLAG_HIDDEN);
+    s_pfHex[0] = 0;
+}
+
+static void photo_full_build(void) {
+    s_pfScr = lv_obj_create(lv_layer_top());
+    lv_obj_remove_style_all(s_pfScr);
+    lv_obj_set_size(s_pfScr, SCREEN_W, SCREEN_H);
+    lv_obj_center(s_pfScr);
+    lv_obj_set_style_bg_color(s_pfScr, lv_color_black(), 0);
+    lv_obj_set_style_bg_opa(s_pfScr, LV_OPA_COVER, 0);
+    lv_obj_add_flag(s_pfScr, LV_OBJ_FLAG_CLICKABLE);           // a tap anywhere closes it; nothing under it is touched
+    lv_obj_clear_flag(s_pfScr, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_SCROLL_CHAIN);
+    lv_obj_add_event_cb(s_pfScr, [](lv_event_t *) { ui_photo_full_close(); }, LV_EVENT_CLICKED, nullptr);
+
+    s_pfImg = lv_img_create(s_pfScr);
+    lv_obj_set_style_radius(s_pfImg, 6, 0);
+    lv_obj_set_style_clip_corner(s_pfImg, true, 0);
+    lv_obj_set_style_border_color(s_pfImg, UI_GREEN, 0);
+    lv_obj_set_style_border_opa(s_pfImg, 170, 0);
+    lv_obj_set_style_border_width(s_pfImg, 1, 0);
+    lv_obj_clear_flag(s_pfImg, LV_OBJ_FLAG_CLICKABLE);         // taps go to the screen behind it, which closes
+
+    s_pfCredit = lv_label_create(s_pfScr);
+    lv_obj_set_style_text_font(s_pfCredit, F12(), 0);
+    lv_obj_set_style_text_color(s_pfCredit, UI_DIM, 0);
+    lv_obj_add_flag(s_pfScr, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void photo_full_open(void) {
+    AcInfo in;
+    int fw = 0, fh = 0, mw, mh;
+    if (!radar::selected(in) || !in.hex[0] || !photo_get_full(in.hex, &fw, &fh)) return;
+    lv_color_t *buf = photo_full_buffer(&mw, &mh);
+    if (!buf) return;
+    if (!s_pfScr) photo_full_build();
+    s_pfDsc.header.always_zero = 0;
+    s_pfDsc.header.w  = (uint32_t)fw;
+    s_pfDsc.header.h  = (uint32_t)fh;
+    s_pfDsc.header.cf = LV_IMG_CF_TRUE_COLOR;
+    s_pfDsc.data_size = (uint32_t)fw * fh * sizeof(lv_color_t);
+    s_pfDsc.data      = (const uint8_t *)buf;
+    lv_img_cache_invalidate_src(&s_pfDsc);                     // same buffer, possibly a new photo in it
+    lv_img_set_src(s_pfImg, &s_pfDsc);
+    lv_obj_center(s_pfImg);                                    // centred: its corners are closest to the glass edge
+    char pcred[40] = "";
+    photo_get(in.hex, nullptr, nullptr, pcred, sizeof(pcred));
+    char c[52];
+    snprintf(c, sizeof(c), "Photo: %s", pcred[0] ? pcred : "planespotters.net");
+    lv_label_set_text(s_pfCredit, c);
+    lv_obj_align_to(s_pfCredit, s_pfImg, LV_ALIGN_OUT_BOTTOM_MID, 0, 3);
+    snprintf(s_pfHex, sizeof(s_pfHex), "%s", in.hex);
+    lv_obj_clear_flag(s_pfScr, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_move_foreground(s_pfScr);
+}
+
+// A tap on the card's photo: the second within PHOTO_DTAP_MS of the first opens the full-screen view. A single tap
+// does nothing (the photo takes it, so it no longer hides the card the way a tap on the radar background does).
+static void photo_tap_cb(lv_event_t *) {
+    const uint32_t now = lv_tick_get();
+    if (s_photoTapMs && now - s_photoTapMs <= PHOTO_DTAP_MS) {
+        s_photoTapMs = 0;
+        photo_full_open();
+    } else {
+        s_photoTapMs = now;
+    }
+}
+#else
+bool ui_photo_full_shown(void) { return false; }
+void ui_photo_full_close(void) {}
+#endif
+
 // Sweep compositor hooks (polled by display.cpp every loop pass).
 bool ui_sweep_visible(void) {
     if (s_setupScr) return false;              // the setup screen covers the radar: no sweep, no idle clock
+    if (ui_photo_full_shown()) return false;   // so does the full-screen photo
     return s_tv && lv_tileview_get_tile_act(s_tv) == s_tileRadar && !lv_obj_is_scrolling(s_tv);
 }
 
@@ -1802,6 +1894,10 @@ static void build_card(void) {
     lv_obj_set_style_border_opa(s_photo, 170, 0);
     lv_obj_set_style_border_width(s_photo, 1, 0);
     lv_obj_add_flag(s_photo, LV_OBJ_FLAG_HIDDEN);
+#if defined(PHOTO_FULLSCREEN)
+    lv_obj_add_flag(s_photo, LV_OBJ_FLAG_CLICKABLE);        // double-tap: full screen (a swipe still reaches the tileview)
+    lv_obj_add_event_cb(s_photo, photo_tap_cb, LV_EVENT_CLICKED, nullptr);
+#endif
 
     s_photoCredit = lv_label_create(s_tileRadar);
     lv_obj_set_style_text_font(s_photoCredit, F12(), 0);
